@@ -2,7 +2,7 @@ services:
   - type: web
     name: chapter-one-crm-api
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/api
     startCommand: npm run db:migrate --workspace=apps/api && npm run db:seed --workspace=apps/api && npm run start --workspace=apps/api
     healthCheckPath: /api/health
@@ -22,7 +22,7 @@ services:
       - key: CORS_ORIGINS
         sync: false
       - key: META_GRAPH_API_VERSION
-        value: v22.0
+        value: v25.0
       - key: META_PHONE_NUMBER_ID
         sync: false
       - key: META_WABA_ID
@@ -33,6 +33,8 @@ services:
         sync: false
       - key: META_WEBHOOK_VERIFY_TOKEN
         sync: false
+      - key: APPS_SCRIPT_FORWARD_SECRET
+        generateValue: true
       - key: WHATSAPP_TEST_MODE
         value: "false"
       - key: STORAGE_DRIVER
