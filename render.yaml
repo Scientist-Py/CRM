@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: chapter-one-crm-api
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build --workspace=packages/shared && npm run build --workspace=apps/api
+    startCommand: npm run db:migrate --workspace=apps/api && npm run db:seed --workspace=apps/api && npm run start --workspace=apps/api
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: META_GRAPH_API_VERSION
+        value: v25.0
+      - key: META_PHONE_NUMBER_ID
+        sync: false
+      - key: META_WABA_ID
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: APPS_SCRIPT_FORWARD_SECRET
+        generateValue: true
+      - key: WHATSAPP_TEST_MODE
+        value: "false"
+      - key: STORAGE_DRIVER
+        value: supabase
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: whatsapp-media

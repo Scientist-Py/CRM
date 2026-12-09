@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+build/
+coverage/
+.env
+.env.local
+.env.*.local
+data/
+uploads/
+backups/
+*.log
+.DS_Store
+Thumbs.db
+next-env.d.ts
+*.tsbuildinfo
+apps/web/AGENTS.md

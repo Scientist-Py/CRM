@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+:root {
+  --wa-bg-app: #f0f2f5;
+  --wa-bg-sidebar: #f0f2f5;
+  --wa-bg-panel: #ffffff;
+  --wa-bg-chat: #efeae2;
+  --wa-bg-header: #f0f2f5;
+  --wa-bg-hover: #f5f6f6;
+  --wa-bg-active: #f0f2f5;
+  --wa-bg-in: #ffffff;
+  --wa-bg-out: #d9fdd3;
+  --wa-border: #e9edef;
+  --wa-text-primary: #111b21;
+  --wa-text-secondary: #667781;
+  --wa-accent: #008069;
+  --wa-accent-hover: #017561;
+  --wa-check-read: #53bdeb;
+}
+
+.dark {
+  --wa-bg-app: #0b141a;
+  --wa-bg-sidebar: #202c33;
+  --wa-bg-panel: #111b21;
+  --wa-bg-chat: #0b141a;
+  --wa-bg-header: #202c33;
+  --wa-bg-hover: #202c33;
+  --wa-bg-active: #2a3942;
+  --wa-bg-in: #202c33;
+  --wa-bg-out: #005c4b;
+  --wa-border: #222e35;
+  --wa-text-primary: #e9edef;
+  --wa-text-secondary: #8696a0;
+  --wa-accent: #00a884;
+  --wa-accent-hover: #06cf9c;
+  --wa-check-read: #53bdeb;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--wa-bg-app);
+  color: var(--wa-text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.chat-wallpaper-light {
+  background-color: #efeae2;
+  background-image: radial-gradient(rgba(17, 27, 33, 0.045) 1px, transparent 0);
+  background-size: 20px 20px;
+}
+
+.dark .chat-wallpaper-light {
+  background-color: #0b141a;
+  background-image: radial-gradient(rgba(233, 237, 239, 0.045) 1px, transparent 0);
+  background-size: 20px 20px;
+}
+
+/* Custom thin scrollbars matching desktop messaging apps */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(134, 150, 160, 0.35);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
