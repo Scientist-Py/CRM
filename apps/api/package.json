@@ -16,6 +16,12 @@
     "@aws-sdk/client-s3": "^3.1000.0",
     "@electric-sql/pglite": "^0.6.2",
     "@crm/shared": "*",
+    "@types/cookie-parser": "^1.4.8",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^22.13.10",
+    "@types/pg": "^8.11.11",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "csv-parse": "^7.0.3",
@@ -27,21 +33,15 @@
     "jose": "^6.3.1",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.3",
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@types/cookie-parser": "^1.4.8",
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "@types/multer": "^2.0.0",
-    "@types/node": "^22.13.10",
-    "@types/pg": "^8.11.11",
+    "@types/supertest": "^6.0.3",
     "concurrently": "^10.1.0",
     "drizzle-kit": "^0.31.11",
     "supertest": "^7.1.0",
-    "@types/supertest": "^6.0.3",
-    "tsx": "^4.23.15",
-    "typescript": "^5.8.3",
     "vitest": "^4.1.0"
   }
 }
