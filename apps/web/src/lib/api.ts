@@ -17,6 +17,41 @@ export class ApiError extends Error {
   }
 }
 
+function extractApiErrorMessage(json: Record<string, unknown>, status: number): string {
+  if (typeof json.error === "string" && json.error.trim()) {
+    return json.error;
+  }
+  if (json.error && typeof json.error === "object") {
+    const errObj = json.error as {
+      message?: unknown;
+      formErrors?: unknown[];
+      fieldErrors?: Record<string, unknown[]>;
+    };
+    if (typeof errObj.message === "string" && errObj.message.trim()) {
+      return errObj.message;
+    }
+    const flatErrors = [
+      ...(Array.isArray(errObj.formErrors) ? errObj.formErrors : []),
+      ...(errObj.fieldErrors ? Object.values(errObj.fieldErrors).flat() : [])
+    ]
+      .filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+    if (flatErrors.length > 0) {
+      return flatErrors.join("; ");
+    }
+    return JSON.stringify(json.error);
+  }
+  if (typeof json.message === "string" && json.message.trim()) {
+    return json.message;
+  }
+  if (json.message && typeof json.message === "object") {
+    const msgObj = json.message as { failureReason?: unknown; bodyText?: unknown };
+    if (typeof msgObj.failureReason === "string" && msgObj.failureReason.trim()) {
+      return msgObj.failureReason;
+    }
+  }
+  return `Request failed (${status})`;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
@@ -46,10 +81,7 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    throw new ApiError(
-      String(json.error ?? json.message ?? `Request failed (${res.status})`),
-      res.status
-    );
+    throw new ApiError(extractApiErrorMessage(json, res.status), res.status);
   }
 
   return json as T;

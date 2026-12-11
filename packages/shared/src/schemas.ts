@@ -87,7 +87,8 @@ export const sendTemplateMessageSchema = z.object({
   phone: z.string().optional(),
   templateId: z.string().uuid(),
   variables: z.record(z.string(), z.string()).default({}),
-  headerMediaUrl: z.string().url().optional()
+  headerMediaUrl: z.string().url().optional(),
+  headerAttachmentId: z.string().uuid().optional()
 });
 
 export const sendReactionMessageSchema = z.object({

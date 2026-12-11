@@ -477,6 +477,49 @@ describe("Chapter One Cafe WhatsApp CRM — Full Backend Integration Suite", () 
       });
     expect(allowed.status).toBe(201);
     expect(allowed.body.message.bodyText).toBe("Hello Ravi, enjoy CHAPTERONE10 at Chapter One Cafe!");
+
+    const [imageHeaderTpl] = await handle.db
+      .insert(whatsappTemplates)
+      .values({
+        name: "coupon_offer_banner",
+        language: "en",
+        category: "MARKETING",
+        status: "APPROVED",
+        headerType: "IMAGE",
+        bodyText: "Hello {{1}}, claim {{2}}!",
+        variables: ["1", "2"]
+      })
+      .returning();
+
+    const missingHeader = await request(runtime.app)
+      .post("/api/messages/template")
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({
+        phone: "918923119603",
+        templateId: imageHeaderTpl.id,
+        variables: { "1": "Ravi", "2": "Free Coffee" }
+      });
+    expect(missingHeader.status).toBe(400);
+    expect(typeof missingHeader.body.error).toBe("string");
+
+    const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+    const headerUpload = await request(runtime.app)
+      .post("/api/media/upload")
+      .set("Authorization", `Bearer ${agentToken}`)
+      .field("kind", "image")
+      .attach("file", pngBytes, { filename: "banner.png", contentType: "image/png" });
+    expect(headerUpload.status).toBe(201);
+
+    const withHeaderAttachment = await request(runtime.app)
+      .post("/api/messages/template")
+      .set("Authorization", `Bearer ${agentToken}`)
+      .send({
+        phone: "918923119603",
+        templateId: imageHeaderTpl.id,
+        variables: { "1": "Ravi", "2": "Free Coffee" },
+        headerAttachmentId: headerUpload.body.attachment.id
+      });
+    expect(withHeaderAttachment.status).toBe(201);
   });
 
   it("7. Historical XLSX import: inspection, dry-run, duplicate detection, and chronological ordering", async () => {

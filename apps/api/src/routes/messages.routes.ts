@@ -139,6 +139,9 @@ export function createMessagesRouter(
       realtime.emit("conversation.updated", { conversationId: conv.id });
 
       res.status(apiRes.status === "failed" ? 502 : 201).json({
+        ...(apiRes.status === "failed"
+          ? { error: apiRes.errorMessage || "WhatsApp text delivery failed." }
+          : {}),
         message: saved,
         simulated: apiRes.simulated
       });
@@ -229,6 +232,9 @@ export function createMessagesRouter(
       realtime.emit("conversation.updated", { conversationId: conv.id });
 
       res.status(apiRes.status === "failed" ? 502 : 201).json({
+        ...(apiRes.status === "failed"
+          ? { error: apiRes.errorMessage || "WhatsApp text delivery failed." }
+          : {}),
         message: saved,
         simulated: apiRes.simulated
       });
@@ -263,6 +269,18 @@ export function createMessagesRouter(
         return;
       }
 
+      const headerKind = tpl.headerType?.toUpperCase() ?? "";
+      if (
+        ["IMAGE", "VIDEO", "DOCUMENT"].includes(headerKind) &&
+        !parsed.data.headerMediaUrl &&
+        !parsed.data.headerAttachmentId
+      ) {
+        res.status(400).json({
+          error: `Template '${tpl.name}' requires a ${headerKind} header file or HTTPS URL before sending.`
+        });
+        return;
+      }
+
       const { conv, cust } = await resolveConversationTarget(db, parsed.data);
       const renderedBody = tpl.bodyText.replace(/\{\{([^}]+)\}\}/g, (_, k: string) => {
         const key = k.trim();
@@ -276,7 +294,8 @@ export function createMessagesRouter(
         variables: parsed.data.variables,
         variableKeys: tpl.variables,
         headerType: tpl.headerType,
-        headerMediaUrl: parsed.data.headerMediaUrl
+        headerMediaUrl: parsed.data.headerMediaUrl,
+        headerAttachmentId: parsed.data.headerAttachmentId
       });
 
       const [saved] = await db
@@ -297,7 +316,14 @@ export function createMessagesRouter(
           failureCode: apiRes.errorCode ?? null,
           staffUserId: req.user!.id,
           staffName: req.user!.name,
-          rawMetadata: apiRes.rawResponse ?? null,
+          rawMetadata: {
+            ...(apiRes.rawResponse ?? {}),
+            templateRequest: {
+              variables: parsed.data.variables,
+              headerMediaUrl: parsed.data.headerMediaUrl,
+              headerAttachmentId: parsed.data.headerAttachmentId
+            }
+          },
           originalTimestamp: new Date()
         })
         .returning();
@@ -313,6 +339,9 @@ export function createMessagesRouter(
       realtime.emit("conversation.updated", { conversationId: conv.id });
 
       res.status(apiRes.status === "failed" ? 502 : 201).json({
+        ...(apiRes.status === "failed"
+          ? { error: apiRes.errorMessage || "WhatsApp text delivery failed." }
+          : {}),
         message: saved,
         simulated: apiRes.simulated
       });
@@ -395,6 +424,9 @@ export function createMessagesRouter(
       realtime.emit("conversation.updated", { conversationId: conv.id });
 
       res.status(apiRes.status === "failed" ? 502 : 201).json({
+        ...(apiRes.status === "failed"
+          ? { error: apiRes.errorMessage || "WhatsApp text delivery failed." }
+          : {}),
         message: saved,
         simulated: apiRes.simulated
       });
@@ -442,12 +474,24 @@ export function createMessagesRouter(
           res.status(422).json({ error: "Template no longer exists or is not APPROVED." });
           return;
         }
+        const savedReq = (
+          msg.rawMetadata as {
+            templateRequest?: {
+              variables?: Record<string, string>;
+              headerMediaUrl?: string;
+              headerAttachmentId?: string;
+            };
+          } | null
+        )?.templateRequest;
         apiRes = await whatsapp.sendTemplate({
           to: cust.phone,
           templateName: tpl.name,
           language: tpl.language,
-          variables: {},
-          variableKeys: []
+          variables: savedReq?.variables ?? {},
+          variableKeys: tpl.variables,
+          headerType: tpl.headerType,
+          headerMediaUrl: savedReq?.headerMediaUrl,
+          headerAttachmentId: savedReq?.headerAttachmentId
         });
       } else if (["image", "video", "audio", "voice", "document", "sticker"].includes(msg.messageType)) {
         const [att] = await db

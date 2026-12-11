@@ -36,14 +36,18 @@ import type {
   WhatsAppTemplateDTO
 } from "@crm/shared";
 import {
-  API_BASE,
   apiFetch,
   formatDateDivider,
   formatPhoneClean,
   formatTimeShort,
+  getApiBase,
   getInitials,
   mediaUrl
 } from "@/lib/api";
+import {
+  TemplateComposerFields,
+  type TemplateHeaderMediaState
+} from "./TemplateComposerFields";
 
 interface ChatWindowProps {
   conversation: ConversationSummaryDTO | null;
@@ -129,6 +133,11 @@ export function ChatWindow({
   // Template send state
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [templateVars, setTemplateVars] = useState<Record<string, string>>({});
+  const [templateHeaderMedia, setTemplateHeaderMedia] = useState<TemplateHeaderMediaState>({
+    url: "",
+    attachmentId: "",
+    fileName: ""
+  });
 
   // Lightbox image preview
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -246,6 +255,7 @@ export function ChatWindow({
       await onRefreshMessages();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Failed to send message");
+      await onRefreshMessages().catch(() => {});
     } finally {
       setSending(false);
     }
@@ -310,6 +320,7 @@ export function ChatWindow({
       await onRefreshMessages();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Failed to send media");
+      await onRefreshMessages().catch(() => {});
     } finally {
       setSending(false);
     }
@@ -394,14 +405,18 @@ export function ChatWindow({
         body: JSON.stringify({
           conversationId: conversation.id,
           templateId: selectedTemplate.id,
-          variables: templateVars
+          variables: templateVars,
+          headerMediaUrl: templateHeaderMedia.url.trim() || undefined,
+          headerAttachmentId: templateHeaderMedia.attachmentId || undefined
         })
       });
       setShowTemplateModal(false);
       setTemplateVars({});
+      setTemplateHeaderMedia({ url: "", attachmentId: "", fileName: "" });
       await onRefreshMessages();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Template send failed");
+      await onRefreshMessages().catch(() => {});
     } finally {
       setSending(false);
     }
@@ -432,15 +447,8 @@ export function ChatWindow({
       await onRefreshMessages();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : "Reaction failed");
+      await onRefreshMessages().catch(() => {});
     }
-  }
-
-  function renderRenderedTemplatePreview(): string {
-    if (!selectedTemplate) return "";
-    return selectedTemplate.bodyText.replace(/\{\{([^}]+)\}\}/g, (_, k: string) => {
-      const key = k.trim();
-      return templateVars[key] ? templateVars[key] : `{{${key}}}`;
-    });
   }
 
   let prevDay = "";
@@ -569,14 +577,14 @@ export function ChatWindow({
               </button>
               <div className="my-1 border-t border-[#e9edef] dark:border-[#2a3942]" />
               <a
-                href={`${API_BASE}/api/conversations/${conversation.id}/export?format=csv`}
+                href={`${getApiBase()}/api/conversations/${conversation.id}/export?format=csv`}
                 className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm hover:bg-[#f5f6f6] dark:hover:bg-[#182229]"
               >
                 <Download className="h-4 w-4" />
                 Export Chat (CSV)
               </a>
               <a
-                href={`${API_BASE}/api/conversations/${conversation.id}/export?format=json`}
+                href={`${getApiBase()}/api/conversations/${conversation.id}/export?format=json`}
                 className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm hover:bg-[#f5f6f6] dark:hover:bg-[#182229]"
               >
                 <Download className="h-4 w-4" />
@@ -879,7 +887,7 @@ export function ChatWindow({
         <div className="flex items-center justify-between border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
           <span>
             {canSendFreeform
-              ? "24h Meta window appears closed locally. Live WhatsApp text will only deliver if this phone messaged your cafe number in the last 24h; otherwise use an Approved Template (e.g. hello_world)."
+              ? "24h Meta window appears closed. Free-form text only delivers if this phone messaged your cafe number in the last 24h; otherwise send an Approved Template first."
               : "Meta 24-hour customer service window is closed. Free-form messages cannot be sent until the customer replies; send an approved template instead."}
           </span>
           <button
@@ -1243,6 +1251,7 @@ export function ChatWindow({
                     onChange={(e) => {
                       setSelectedTemplateId(e.target.value);
                       setTemplateVars({});
+                      setTemplateHeaderMedia({ url: "", attachmentId: "", fileName: "" });
                     }}
                     className="w-full rounded border border-[#d1d7db] bg-white px-3 py-2 text-sm dark:border-[#2a3942] dark:bg-[#111b21]"
                   >
@@ -1254,46 +1263,15 @@ export function ChatWindow({
                   </select>
                 </div>
 
-                {selectedTemplate && selectedTemplate.variables.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-medium text-[#667781]">Template Variables</div>
-                    {selectedTemplate.variables.map((v) => (
-                      <div key={v} className="flex items-center gap-2">
-                        <span className="w-20 shrink-0 font-mono text-xs text-[#667781]">
-                          {`{{${v}}}`}
-                        </span>
-                        <input
-                          type="text"
-                          required
-                          value={templateVars[v] ?? ""}
-                          onChange={(e) =>
-                            setTemplateVars((prev) => ({ ...prev, [v]: e.target.value }))
-                          }
-                          placeholder={`Value for {{${v}}}`}
-                          className="flex-1 rounded border border-[#d1d7db] bg-white px-2.5 py-1.5 text-sm outline-none focus:border-[#008069] dark:border-[#2a3942] dark:bg-[#111b21]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 {selectedTemplate && (
-                  <div className="rounded border border-[#e9edef] bg-[#efeae2] p-3 text-xs dark:border-[#2a3942] dark:bg-[#0b141a]">
-                    <div className="mb-1 text-[10px] font-semibold uppercase text-[#667781]">
-                      Live Preview
-                    </div>
-                    <div className="rounded bg-[#d9fdd3] p-2.5 whitespace-pre-wrap text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef]">
-                      {selectedTemplate.headerText && (
-                        <div className="mb-1 font-semibold">{selectedTemplate.headerText}</div>
-                      )}
-                      {renderRenderedTemplatePreview()}
-                      {selectedTemplate.footerText && (
-                        <div className="mt-1.5 text-[11px] opacity-75">
-                          {selectedTemplate.footerText}
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  <TemplateComposerFields
+                    template={selectedTemplate}
+                    variables={templateVars}
+                    onChangeVariables={setTemplateVars}
+                    headerMedia={templateHeaderMedia}
+                    onChangeHeaderMedia={setTemplateHeaderMedia}
+                    onError={(msg) => setSendError(msg)}
+                  />
                 )}
 
                 <div className="flex justify-end gap-2 pt-2">

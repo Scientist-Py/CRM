@@ -4,6 +4,10 @@ import React, { useState } from "react";
 import { RefreshCw, Send } from "lucide-react";
 import type { CustomerDTO, WhatsAppTemplateDTO } from "@crm/shared";
 import { apiFetch, formatPhoneClean } from "@/lib/api";
+import {
+  TemplateComposerFields,
+  type TemplateHeaderMediaState
+} from "./TemplateComposerFields";
 
 interface TemplatesViewProps {
   templates: WhatsAppTemplateDTO[];
@@ -26,6 +30,11 @@ export function TemplatesView({
   const [customers, setCustomers] = useState<CustomerDTO[]>([]);
   const [customerPhone, setCustomerPhone] = useState("");
   const [variables, setVariables] = useState<Record<string, string>>({});
+  const [headerMedia, setHeaderMedia] = useState<TemplateHeaderMediaState>({
+    url: "",
+    attachmentId: "",
+    fileName: ""
+  });
   const [sending, setSending] = useState(false);
 
   async function handleSync() {
@@ -59,10 +68,13 @@ export function TemplatesView({
         body: JSON.stringify({
           phone: customerPhone,
           templateId: selected.id,
-          variables
+          variables,
+          headerMediaUrl: headerMedia.url.trim() || undefined,
+          headerAttachmentId: headerMedia.attachmentId || undefined
         })
       });
       setSyncNotice(`Template "${selected.name}" sent to ${customerPhone}.`);
+      setHeaderMedia({ url: "", attachmentId: "", fileName: "" });
       await onMessageSent();
     } catch (err) {
       setSyncNotice(err instanceof Error ? err.message : "Failed to send template");
@@ -72,12 +84,6 @@ export function TemplatesView({
   }
 
   const activeTpl = selected ?? templates[0] ?? null;
-  const previewBody = activeTpl
-    ? activeTpl.bodyText.replace(/\{\{([^}]+)\}\}/g, (_, k: string) => {
-        const key = k.trim();
-        return variables[key] ? variables[key] : `{{${key}}}`;
-      })
-    : "";
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-white dark:bg-[#111b21]">
@@ -127,6 +133,7 @@ export function TemplatesView({
                   onClick={() => {
                     setSelected(t);
                     setVariables({});
+                    setHeaderMedia({ url: "", attachmentId: "", fileName: "" });
                   }}
                   className={`w-full border-b border-[#f0f2f5] px-4 py-3 text-left dark:border-[#202c33] ${
                     isSelected
@@ -181,34 +188,7 @@ export function TemplatesView({
                 </p>
               </div>
 
-              <div className="rounded-lg border border-[#e9edef] bg-[#efeae2] p-4 dark:border-[#222e35] dark:bg-[#0b141a]">
-                <div className="mb-2 text-[10px] font-semibold uppercase text-[#667781]">
-                  WhatsApp Preview
-                </div>
-                <div className="max-w-md rounded-lg bg-[#d9fdd3] p-3 text-sm whitespace-pre-wrap text-[#111b21] shadow-xs dark:bg-[#005c4b] dark:text-[#e9edef]">
-                  {activeTpl.headerText && (
-                    <div className="mb-1.5 font-semibold">{activeTpl.headerText}</div>
-                  )}
-                  <div>{previewBody}</div>
-                  {activeTpl.footerText && (
-                    <div className="mt-2 text-xs opacity-75">{activeTpl.footerText}</div>
-                  )}
-                  {activeTpl.buttons.length > 0 && (
-                    <div className="mt-2.5 space-y-1 border-t border-black/10 pt-2">
-                      {activeTpl.buttons.map((b, i) => (
-                        <div
-                          key={i}
-                          className="rounded bg-white/70 py-1 text-center text-xs font-medium text-[#008069] dark:bg-black/20 dark:text-[#00a884]"
-                        >
-                          {b.text}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {canSend && (
+              {canSend ? (
                 <form
                   onSubmit={handleSend}
                   className="space-y-3 rounded-lg border border-[#e9edef] p-4 dark:border-[#222e35]"
@@ -246,21 +226,14 @@ export function TemplatesView({
                     </div>
                   </div>
 
-                  {activeTpl.variables.map((v) => (
-                    <div key={v} className="flex items-center gap-2">
-                      <span className="w-20 font-mono text-xs text-[#667781]">{`{{${v}}}`}</span>
-                      <input
-                        type="text"
-                        required
-                        value={variables[v] ?? ""}
-                        onChange={(e) =>
-                          setVariables((prev) => ({ ...prev, [v]: e.target.value }))
-                        }
-                        placeholder={`Variable {{${v}}}`}
-                        className="flex-1 rounded border border-[#d1d7db] px-2.5 py-1.5 text-sm dark:border-[#2a3942] dark:bg-[#202c33]"
-                      />
-                    </div>
-                  ))}
+                  <TemplateComposerFields
+                    template={activeTpl}
+                    variables={variables}
+                    onChangeVariables={setVariables}
+                    headerMedia={headerMedia}
+                    onChangeHeaderMedia={setHeaderMedia}
+                    onError={(msg) => setSyncNotice(msg)}
+                  />
 
                   <button
                     type="submit"
@@ -275,6 +248,14 @@ export function TemplatesView({
                         : "Send Template"}
                   </button>
                 </form>
+              ) : (
+                <TemplateComposerFields
+                  template={activeTpl}
+                  variables={variables}
+                  onChangeVariables={setVariables}
+                  headerMedia={headerMedia}
+                  onChangeHeaderMedia={setHeaderMedia}
+                />
               )}
             </div>
           )}

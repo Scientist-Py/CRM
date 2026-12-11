@@ -195,6 +195,72 @@ export class WhatsAppService {
     return { mediaId: String(json.id) };
   }
 
+  /**
+   * Resolves or uploads an internal attachment to Meta's temporary media store.
+   */
+  private async resolveAttachmentMetaMediaId(
+    attachmentId: string,
+    recipientPhone: string
+  ): Promise<
+    | { ok: true; mediaId: string; fileName: string | null }
+    | { ok: false; errorCode: string; errorMessage: string }
+  > {
+    const [attachment] = await this.db
+      .select()
+      .from(messageAttachments)
+      .where(eq(messageAttachments.id, attachmentId))
+      .limit(1);
+
+    if (!attachment || !attachment.storageKey) {
+      return {
+        ok: false,
+        errorCode: "ATTACHMENT_NOT_FOUND",
+        errorMessage: "Uploaded media attachment not found in storage."
+      };
+    }
+
+    const sim = this.shouldSimulateSend(recipientPhone);
+    if (sim.simulate) {
+      return {
+        ok: true,
+        mediaId: attachment.metaMediaId ?? `sim_media_${attachment.id}`,
+        fileName: attachment.fileName
+      };
+    }
+
+    if (!this.hasLiveCredentials()) {
+      return {
+        ok: false,
+        errorCode: "MISSING_CREDENTIALS",
+        errorMessage: "Meta credentials missing for live media upload."
+      };
+    }
+
+    let mediaId = attachment.metaMediaId;
+    if (!mediaId) {
+      const bytes = await this.storage.getObject(attachment.storageDriver, attachment.storageKey);
+      const uploadRes = await this.uploadMediaToMeta(
+        bytes,
+        attachment.mimeType ?? "application/octet-stream",
+        attachment.fileName ?? "attachment"
+      );
+      if ("error" in uploadRes) {
+        return {
+          ok: false,
+          errorCode: "MEDIA_UPLOAD_FAILED",
+          errorMessage: uploadRes.error
+        };
+      }
+      mediaId = uploadRes.mediaId;
+      await this.db
+        .update(messageAttachments)
+        .set({ metaMediaId: mediaId })
+        .where(eq(messageAttachments.id, attachment.id));
+    }
+
+    return { ok: true, mediaId, fileName: attachment.fileName };
+  }
+
   async sendMedia(input: {
     to: string;
     mediaKind: "image" | "video" | "audio" | "document" | "sticker";
@@ -203,67 +269,23 @@ export class WhatsAppService {
     replyToWamid?: string | null;
     isVoiceNote?: boolean;
   }): Promise<SendApiResult> {
-    const [attachment] = await this.db
-      .select()
-      .from(messageAttachments)
-      .where(eq(messageAttachments.id, input.attachmentId))
-      .limit(1);
-
-    if (!attachment || !attachment.storageKey) {
+    const resolved = await this.resolveAttachmentMetaMediaId(input.attachmentId, input.to);
+    if (!resolved.ok) {
       return {
         whatsappMessageId: "",
         simulated: false,
         status: "failed",
-        errorCode: "ATTACHMENT_NOT_FOUND",
-        errorMessage: "Uploaded media attachment not found in storage."
+        errorCode: resolved.errorCode,
+        errorMessage: resolved.errorMessage
       };
     }
 
-    const sim = this.shouldSimulateSend(input.to);
-    let mediaId = attachment.metaMediaId;
-
-    if (!sim.simulate) {
-      if (!this.hasLiveCredentials()) {
-        return {
-          whatsappMessageId: "",
-          simulated: false,
-          status: "failed",
-          errorCode: "MISSING_CREDENTIALS",
-          errorMessage: "Meta credentials missing for live media upload."
-        };
-      }
-      if (!mediaId) {
-        const bytes = await this.storage.getObject(attachment.storageDriver, attachment.storageKey);
-        const uploadRes = await this.uploadMediaToMeta(
-          bytes,
-          attachment.mimeType ?? "application/octet-stream",
-          attachment.fileName ?? "attachment"
-        );
-        if ("error" in uploadRes) {
-          return {
-            whatsappMessageId: "",
-            simulated: false,
-            status: "failed",
-            errorCode: "MEDIA_UPLOAD_FAILED",
-            errorMessage: uploadRes.error
-          };
-        }
-        mediaId = uploadRes.mediaId;
-        await this.db
-          .update(messageAttachments)
-          .set({ metaMediaId: mediaId })
-          .where(eq(messageAttachments.id, attachment.id));
-      }
-    } else {
-      mediaId = mediaId ?? `sim_media_${attachment.id}`;
-    }
-
-    const mediaObj: Record<string, unknown> = { id: mediaId };
+    const mediaObj: Record<string, unknown> = { id: resolved.mediaId };
     if (input.caption && ["image", "video", "document"].includes(input.mediaKind)) {
       mediaObj.caption = input.caption;
     }
-    if (input.mediaKind === "document" && attachment.fileName) {
-      mediaObj.filename = attachment.fileName;
+    if (input.mediaKind === "document" && resolved.fileName) {
+      mediaObj.filename = resolved.fileName;
     }
     if (input.mediaKind === "audio" && input.isVoiceNote) {
       mediaObj.voice = true;
@@ -288,15 +310,38 @@ export class WhatsAppService {
     variableKeys: string[];
     headerType?: string | null;
     headerMediaUrl?: string;
+    headerAttachmentId?: string;
   }): Promise<SendApiResult> {
     const components: Array<Record<string, unknown>> = [];
+    const headerTypeUpper = input.headerType?.toUpperCase() ?? "";
 
-    if (input.headerMediaUrl && input.headerType && ["IMAGE", "VIDEO", "DOCUMENT"].includes(input.headerType)) {
-      const kind = input.headerType.toLowerCase();
-      components.push({
-        type: "header",
-        parameters: [{ type: kind, [kind]: { link: input.headerMediaUrl } }]
-      });
+    if (["IMAGE", "VIDEO", "DOCUMENT"].includes(headerTypeUpper)) {
+      const kind = headerTypeUpper.toLowerCase();
+      if (input.headerAttachmentId) {
+        const resolved = await this.resolveAttachmentMetaMediaId(input.headerAttachmentId, input.to);
+        if (!resolved.ok) {
+          return {
+            whatsappMessageId: "",
+            simulated: false,
+            status: "failed",
+            errorCode: resolved.errorCode,
+            errorMessage: resolved.errorMessage
+          };
+        }
+        const mediaParam: Record<string, unknown> = { id: resolved.mediaId };
+        if (kind === "document" && resolved.fileName) {
+          mediaParam.filename = resolved.fileName;
+        }
+        components.push({
+          type: "header",
+          parameters: [{ type: kind, [kind]: mediaParam }]
+        });
+      } else if (input.headerMediaUrl) {
+        components.push({
+          type: "header",
+          parameters: [{ type: kind, [kind]: { link: input.headerMediaUrl } }]
+        });
+      }
     }
 
     if (input.variableKeys.length > 0) {
